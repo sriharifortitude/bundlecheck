@@ -1,0 +1,3 @@
+# Conformance cases cosign gets wrong, with the reason established from its output in CI.
+# scripts/conformance.py fails if a case listed here comes out right, or one not listed
+# comes out wrong.
