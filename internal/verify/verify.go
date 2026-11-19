@@ -93,6 +93,9 @@ type state struct {
 	signature []byte
 	pae       []byte
 	times     []time.Time
+	// tsaTimes are the times verified timestamps vouch for, a subset of times. A Rekor v2
+	// entry has no time of its own, so these are what its log's trusted period is checked at.
+	tsaTimes []time.Time
 }
 
 // Verify runs every check and reports each one.
@@ -110,8 +113,8 @@ func Verify(b *bundle.Bundle, root *trustroot.Root, art Artifact, pol Policy) *R
 		return s.r
 	}
 	s.content(art)
-	s.logEntries()
 	s.timestamps()
+	s.logEntries()
 	if len(s.times) == 0 {
 		s.r.fail("trusted time", "nothing in the bundle vouches for when it was signed: no signed log entry time and no timestamp verifies")
 	}
@@ -420,11 +423,29 @@ func (s *state) logEntries() {
 			s.r.fail(name, "%v", err)
 			continue
 		}
-		if !s.inclusion(name, e, log) {
+		checkpointed, ok := s.inclusion(name, e, log)
+		if !ok {
 			continue
 		}
 		if rekorV2(e) {
-			s.r.pass(name, "%s %s at index %d in %s; Rekor v2 records no time, so the time must come from a timestamp", e.KindVersion.Kind, e.KindVersion.Version, e.LogIndex, log.BaseURL)
+			if !checkpointed {
+				s.r.fail(name, "nothing the log signed vouches for it: Rekor v2 entries need a signed checkpoint")
+				continue
+			}
+			// The entry has no time, so the log must have been trusted when a verified
+			// timestamp says the signature existed; a retired log key vouches for nothing new.
+			var during *time.Time
+			for i := range s.tsaTimes {
+				if log.Window.Contains(s.tsaTimes[i]) {
+					during = &s.tsaTimes[i]
+					break
+				}
+			}
+			if during == nil {
+				s.r.fail(name, "%s %s from %s, which records no time, and no verified timestamp falls in the period the trusted root trusts that log for", e.KindVersion.Kind, e.KindVersion.Version, log.BaseURL)
+				continue
+			}
+			s.r.pass(name, "%s %s at index %d in %s, included (signed checkpoint); trusted at the timestamp's %s", e.KindVersion.Kind, e.KindVersion.Version, e.LogIndex, log.BaseURL, during.Format(time.RFC3339))
 			continue
 		}
 		t := time.Unix(int64(e.IntegratedTime), 0).UTC()
@@ -437,7 +458,13 @@ func (s *state) logEntries() {
 			continue
 		}
 		if e.InclusionPromise == nil {
-			s.r.pass(name, "%s %s at index %d in %s, included; without a signed entry timestamp its time is not trusted", e.KindVersion.Kind, e.KindVersion.Version, e.LogIndex, log.BaseURL)
+			// Without a signed entry timestamp, only a signed checkpoint shows the log holds
+			// the entry; a proof to a root the bundle itself supplies shows nothing.
+			if !checkpointed {
+				s.r.fail(name, "nothing the log signed vouches for it: no signed entry timestamp and no signed checkpoint")
+				continue
+			}
+			s.r.pass(name, "%s %s at index %d in %s, included (signed checkpoint); without a signed entry timestamp its time is not trusted", e.KindVersion.Kind, e.KindVersion.Version, e.LogIndex, log.BaseURL)
 			continue
 		}
 		if err := verifySET(e, log); err != nil {
@@ -449,42 +476,43 @@ func (s *state) logEntries() {
 	}
 }
 
-// inclusion checks an entry's inclusion proof and the checkpoint it leads to. Bundles from v0.2
-// on must have one; a v0.1 bundle may rely on the signed entry timestamp alone.
-func (s *state) inclusion(name string, e bundle.TlogEntry, log *trustroot.Log) bool {
+// inclusion checks an entry's inclusion proof and the checkpoint it leads to, and reports
+// whether a checkpoint the log signed verified. Bundles from v0.2 on must have both; a v0.1
+// bundle may rely on the signed entry timestamp alone, which logEntries then requires.
+func (s *state) inclusion(name string, e bundle.TlogEntry, log *trustroot.Log) (checkpointed, ok bool) {
 	p := e.InclusionProof
 	if p == nil {
 		if s.b.Version() != "0.1" || e.InclusionPromise == nil {
 			s.r.fail(name, "it has no inclusion proof, so nothing shows the log holds it")
-			return false
+			return false, false
 		}
-		return true
+		return false, true
 	}
 	if err := merkle.Verify(int64(p.LogIndex), int64(p.TreeSize), merkle.LeafHash(e.CanonicalizedBody), p.RootHash, p.Hashes); err != nil {
 		s.r.fail(name, "its inclusion proof fails: %v", err)
-		return false
+		return false, false
 	}
 	if p.Checkpoint.Envelope == "" {
 		if s.b.Version() == "0.1" {
-			return true
+			return false, true
 		}
 		s.r.fail(name, "its inclusion proof has no checkpoint, so nothing signed says the log has that root")
-		return false
+		return false, false
 	}
 	cp, err := note.Parse(p.Checkpoint.Envelope)
 	if err != nil {
 		s.r.fail(name, "its checkpoint: %v", err)
-		return false
+		return false, false
 	}
 	if err := cp.Verify(log.Key, log.KeyID); err != nil {
 		s.r.fail(name, "its checkpoint: %v", err)
-		return false
+		return false, false
 	}
 	if cp.Size != int64(p.TreeSize) || !bytes.Equal(cp.RootHash, p.RootHash) {
 		s.r.fail(name, "its checkpoint is for a tree of %d with another root, not the proof's tree of %d", cp.Size, p.TreeSize)
-		return false
+		return false, false
 	}
-	return true
+	return true, true
 }
 
 // verifySET checks a signed entry timestamp: the log's signature over the entry's body, time,
@@ -523,6 +551,7 @@ func (s *state) timestamps() {
 				continue
 			}
 			s.times = append(s.times, ts.Time.UTC())
+			s.tsaTimes = append(s.tsaTimes, ts.Time.UTC())
 			s.r.pass(name, "%s vouches for %s", auth.Name, ts.Time.UTC().Format(time.RFC3339))
 			ok = true
 			break

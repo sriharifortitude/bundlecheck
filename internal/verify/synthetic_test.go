@@ -708,7 +708,22 @@ func TestTimestamps(t *testing.T) {
 		name, step string
 		set        func(f *fx)
 	}{
-		{"Rekor v2 without a timestamp", "trusted time", func(f *fx) { f.rekorV2 = true }},
+		{"Rekor v2 without a timestamp", "log entry 1", func(f *fx) { f.rekorV2 = true }},
+		{"Rekor v2 log not trusted at the timestamp's time", "log entry 1", func(f *fx) {
+			f.rekorV2, f.timestamp = true, true
+			end := f.tsTime.Add(-time.Second)
+			f.root.Tlogs[0].Window.End = &end
+		}},
+		{"Rekor v2 without a checkpoint in a v0.1 bundle", "log entry 1", func(f *fx) {
+			f.rekorV2, f.timestamp, f.version = true, true, bundle.MediaV01
+			f.entryEdit = func(e *bundle.TlogEntry) { e.InclusionProof.Checkpoint.Envelope = "" }
+		}},
+		// A proof to a root the bundle supplies, with nothing the log signed, authenticates
+		// nothing, even when a timestamp supplies a trusted time.
+		{"v0.1 proof without checkpoint or SET", "log entry 1", func(f *fx) {
+			f.version, f.noSET, f.timestamp = bundle.MediaV01, true, true
+			f.entryEdit = func(e *bundle.TlogEntry) { e.InclusionProof.Checkpoint.Envelope = "" }
+		}},
 		{"over something else", "timestamp 1", func(f *fx) { f.timestamp, f.tsOver = true, []byte("other") }},
 		{"TSA not trusted then", "timestamp 1", func(f *fx) {
 			f.timestamp = true

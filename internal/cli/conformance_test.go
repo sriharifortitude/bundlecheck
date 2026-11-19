@@ -52,7 +52,7 @@ var wantFailure = map[string]string{
 	"rekor2-dsse-mismatch-envelope_fail":                        "log entry 1",
 	"rekor2-dsse-mismatch-sig_fail":                             "log entry 1",
 	"rekor2-no-inclusion-proof_fail":                            "log entry 1",
-	"rekor2-no-timestamp_fail":                                  "trusted time",
+	"rekor2-no-timestamp_fail":                                  "log entry 1",
 	"rekor2-timestamp-outside-trust-root-tsa-validity_fail":     "timestamp 1",
 	"rekor2-timestamp-outside-tsa-cert-validity_fail":           "timestamp 1",
 	"rekor2-timestamp-payload-mismatch_fail":                    "timestamp 1",

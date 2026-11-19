@@ -19,13 +19,20 @@ evidence vouches for and that is outside the certificate's validity is a contrad
 something the other evidence outweighs. An integrated time in the future is refused.
 
 **Rekor v2.** Entries from a Rekor v2 log (`hashedrekord` and `dsse` 0.0.2) carry no time, so
-those bundles need a timestamp. For DSSE, Rekor v2 logs the SHA-256 of the PAE, not of the
+those bundles need a timestamp. The log's own trusted period is checked at the timestamp's time:
+at least one verified timestamp must fall inside it, or a retired log key could still vouch for
+new entries. For DSSE, Rekor v2 logs the SHA-256 of the PAE, not of the
 payload, and the entry is compared on that basis.
 
 **Inclusion.** From bundle v0.2 on, each entry needs an inclusion proof, and the proof needs a
 checkpoint signed by the log whose size and root are the proof's. The Merkle proof alone does not
 pin the tree's size (`TestSizeIsNotBoundByTheProof`). A v0.1 bundle may instead rely on the signed
-entry timestamp alone, because v0.1 predates both. The entry's body must record this bundle's
+entry timestamp alone, because v0.1 predates both. Either way, something the log signed must
+verify before an entry passes: a checkpoint or a signed entry timestamp. An inclusion proof
+without either leads only to a root the bundle supplies itself, and proves nothing. (An automated
+security review of the first commit found that a v0.1 bundle with such a proof, no signed entry
+timestamp and a valid timestamp authority's timestamp verified. It no longer does; the tests in
+`TestTimestamps` cover it.) The entry's body must record this bundle's
 signature, key or certificate, and artifact digest. Otherwise the log vouches for some other
 signature.
 

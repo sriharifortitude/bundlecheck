@@ -75,8 +75,8 @@ entrypoint.
 | signing certificate / signing key | the leaf parses, and the bundle's chain holds no root certificate; or a key was given for a key-signed bundle |
 | signature | the message signature verifies over the artifact, or the DSSE signature over the envelope's PAE |
 | artifact | the bundle's message digest, or an in-toto subject's SHA-256, is the artifact's |
-| log entry N | the log is in the trusted root; the entry records this signature, key and digest (hashedrekord 0.0.1 and 0.0.2, dsse 0.0.1, intoto 0.0.2); its inclusion proof leads to the root of a checkpoint the log signed; and its integrated time, when the log signed it, is inside the log's trusted period and not in the future |
 | timestamp N | an RFC 3161 timestamp over the signature, signed by a timestamp authority in the trusted root whose chain was valid at the timestamp's time |
+| log entry N | the log is in the trusted root; the entry records this signature, key and digest (hashedrekord 0.0.1 and 0.0.2, dsse 0.0.1, intoto 0.0.2); something the log signed verifies: a checkpoint whose root the inclusion proof leads to, or a signed entry timestamp (an inclusion proof alone proves nothing); and the entry falls in the log's trusted period, at its signed integrated time, which must not be in the future, or for Rekor v2, which records no time, at a verified timestamp's time |
 | trusted time | at least one log time or timestamp is trusted |
 | certificate chain | the leaf chains to a trusted Fulcio CA, for code signing, at *every* trusted time |
 | certificate transparency | an SCT embedded in the leaf verifies with a CT log key from the trusted root |
@@ -118,9 +118,9 @@ Why each rule is what it is: [ADR 3](docs/adr/0003-verification-policy.md).
   each hash, with a hash missing or added, and against the wrong leaf or index.
 - **Fuzzing** of the bundle, checkpoint, SCT list and timestamp parsers, and of the Merkle
   verifier, in CI.
-- **Mutation testing**: `scripts/mutate.py` has 75 mutants across every package. Each removes or
+- **Mutation testing**: `scripts/mutate.py` has 79 mutants across every package. Each removes or
   inverts one check: an entry field compared, a validity period, the time-stamping EKU, a CMS
-  signed attribute, and so on. The tests kill all 75. The first run left 14 alive, which is where
+  signed attribute, and so on. The tests kill all 79. The first run left 14 alive, which is where
   the test timestamp authority, the per-field entry tests and several others came from. It runs
   locally, not in CI, because a run takes about 20 minutes.
 
