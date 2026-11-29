@@ -1,3 +1,4 @@
 # Conformance cases cosign gets wrong, with the reason established from its output in CI.
 # scripts/conformance.py fails if a case listed here comes out right, or one not listed
 # comes out wrong.
+intoto-tsa-timestamp-outside-cert-validity_fail  # cosign verify-blob prints "Verified OK" (exit 0) for this in-toto bundle, whose RFC 3161 timestamp falls outside its TSA certificate's validity; bundlecheck refuses it, as the suite expects (CI run 46269117829, cosign v3.1.4)
